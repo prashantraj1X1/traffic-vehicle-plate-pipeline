@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .plates import vote_plate
+from .plates import normalise_plate, vote_plate
 
 # COCO class ids used by Ultralytics YOLO models -> our four output classes.
 COCO_TO_CLASS = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
@@ -63,15 +63,28 @@ class TrackAggregator:
 
     def finalize(self) -> list[dict]:
         """One row per unique vehicle. Tracks seen for fewer than min_frames
-        frames are dropped as likely false positives / flicker."""
+        frames are dropped as likely false positives / flicker. A plate string
+        is given to only one vehicle: the track that read it with the most
+        total confidence. Other tracks that ended on the same string get ""."""
+        kept = [t for t in sorted(self.tracks.values(), key=lambda t: (t.first_frame, t.track_id))
+                if t.n_frames >= self.min_frames]
+        plates = {t.track_id: vote_plate(t.plate_candidates) for t in kept}
+        owner: dict[str, tuple[float, int]] = {}
+        for t in kept:
+            pl = plates[t.track_id]
+            if pl:
+                strength = sum(c for txt, c in t.plate_candidates if normalise_plate(txt) == pl)
+                if pl not in owner or strength > owner[pl][0]:
+                    owner[pl] = (strength, t.track_id)
         rows = []
-        for t in sorted(self.tracks.values(), key=lambda t: (t.first_frame, t.track_id)):
-            if t.n_frames < self.min_frames:
-                continue
+        for t in kept:
+            pl = plates[t.track_id]
+            if pl and owner[pl][1] != t.track_id:
+                pl = ""
             rows.append(
                 {
                     "vehicle_class": t.final_class(),
-                    "plate_text": vote_plate(t.plate_candidates),
+                    "plate_text": pl,
                     "first_seen_seconds": round(frame_to_seconds(t.first_frame, self.fps), 3),
                 }
             )

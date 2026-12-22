@@ -53,6 +53,7 @@ def run(
         classes=list(COCO_TO_CLASS.keys()),
         conf=conf,
         imgsz=imgsz,
+        agnostic_nms=True,  # one box per object even if classes disagree
         verbose=False,
     )
     for result in stream:

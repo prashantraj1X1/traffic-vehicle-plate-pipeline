@@ -67,3 +67,19 @@ def test_evaluate_counts_and_plates():
     assert res["counts"]["car"] == {"pred": 2, "gt": 1, "abs_err": 1}
     assert res["counts"]["motorcycle"]["abs_err"] == 1
     assert res["plate_exact_match"] == 1.0
+
+
+def test_vote_needs_two_reads():
+    assert vote_plate([("KA01AB1234", 0.99)]) == ""
+
+
+def test_same_plate_goes_to_one_vehicle_only():
+    a = TrackAggregator(fps=25, min_frames=1)
+    a.update(0, 1, "car", 0.9)
+    a.update(0, 2, "truck", 0.9)
+    for _ in range(3):
+        a.add_plate_read(1, "KA01AB1234", 0.9)
+    for _ in range(2):
+        a.add_plate_read(2, "KA01AB1234", 0.8)
+    rows = a.finalize()
+    assert [r["plate_text"] for r in rows] == ["KA01AB1234", ""]

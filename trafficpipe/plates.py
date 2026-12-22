@@ -11,7 +11,8 @@ from collections import defaultdict
 
 import numpy as np
 
-MIN_PLATE_LEN = 5          # shorter strings are treated as noise
+MIN_PLATE_LEN = 6          # shorter strings are treated as noise
+MIN_VOTES = 2              # a plate must be read the same way at least this many times
 MIN_MEAN_CONF = 0.60       # below this the plate is left empty (empty beats wrong)
 
 
@@ -22,13 +23,15 @@ def normalise_plate(text: str) -> str:
 
 def vote_plate(candidates: list[tuple[str, float]],
                min_len: int = MIN_PLATE_LEN,
-               min_conf: float = MIN_MEAN_CONF) -> str:
+               min_conf: float = MIN_MEAN_CONF,
+               min_votes: int = MIN_VOTES) -> str:
     """Pick one plate from several noisy reads of the same vehicle.
 
     Each candidate is (text, confidence). Texts are normalised, then each
     distinct string gets the sum of its confidences. The best string wins only
     if its average confidence is at least min_conf, otherwise we return ""
-    because the brief says empty is better than a wrong guess.
+    because the brief says empty is better than a wrong guess. The winner must
+    also be read the same way at least min_votes times.
     """
     score: dict[str, float] = defaultdict(float)
     count: dict[str, int] = defaultdict(int)
@@ -41,7 +44,7 @@ def vote_plate(candidates: list[tuple[str, float]],
     if not score:
         return ""
     best = sorted(score, key=lambda t: (-score[t], t))[0]
-    if score[best] / count[best] < min_conf:
+    if count[best] < min_votes or score[best] / count[best] < min_conf:
         return ""
     return best
 
